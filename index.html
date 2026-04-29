@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Game Bahasa Yei: Papan Interaktif</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            /* Mencegah layar tergeser/ter-zoom tidak sengaja saat disentuh */
+            touch-action: none; 
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100vh;
+            overflow: hidden; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f8ff;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* HEADER */
+        .header {
+            text-align: center;
+            padding: 15px 0;
+            background-color: #ffffff;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
+        h1 {
+            color: #0056b3;
+            margin: 0;
+            font-size: 2.2rem;
+        }
+        p.subtitle {
+            color: #666;
+            margin: 5px 0 0;
+            font-size: 1.2rem;
+        }
+
+        /* AREA GAME UTAMA */
+        .game-area {
+            display: flex;
+            flex: 1;
+            padding: 15px;
+            gap: 15px;
+            height: calc(100vh - 160px);
+        }
+
+        /* PANEL KIRI: SUMBER GAMBAR */
+        .source-panel {
+            flex: 1; 
+            background-color: #fff;
+            border-radius: 15px;
+            padding: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            align-content: start;
+        }
+
+        /* PANEL KANAN: KOTAK TARGET */
+        .target-panel {
+            flex: 2.5; 
+            background-color: #fff;
+            border-radius: 15px;
+            padding: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(2, 1fr);
+            gap: 15px;
+        }
+
+        /* ITEM YANG BISA DISERET */
+        .drag-item {
+            background-color: #e9ecef;
+            border: 3px solid #ccc;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 3.5rem; 
+            cursor: pointer;
+            height: 100%;
+            min-height: 100px;
+            transition: border-color 0.2s;
+            position: relative;
+        }
+        .drag-item span.label {
+            font-size: 1.2rem;
+            margin-top: 5px;
+            font-weight: bold;
+            color: #333;
+            pointer-events: none; /* Supaya sentuhan tembus ke kotak utamanya */
+        }
+
+        /* CLONE UNTUK VISUAL SAAT DISERET */
+        .dragging-clone {
+            position: fixed;
+            z-index: 9999;
+            pointer-events: none; /* Penting! Agar kita bisa mendeteksi kotak di bawahnya */
+            opacity: 0.9;
+            transform: scale(1.1);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            margin: 0 !important;
+        }
+
+        /* KOTAK DROP */
+        .drop-box {
+            background-color: #f8f9fa;
+            border: 4px dashed #adb5bd;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            padding: 10px;
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+        .drop-box.highlight {
+            background-color: #e2e6ea;
+            border-color: #0056b3;
+        }
+        .yei-word {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #0056b3;
+            margin-bottom: 5px;
+            text-align: center;
+            height: 35px;
+            pointer-events: none;
+        }
+        .drop-area {
+            width: 100%;
+            flex: 1; 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 8px;
+        }
+        
+        /* Gambar saat sudah masuk kotak target */
+        .drop-area .drag-item {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background-color: transparent;
+        }
+        .drop-area .drag-item span.label {
+            display: none; 
+        }
+
+        /* FOOTER: TOMBOL & FEEDBACK */
+        .controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 15px;
+            background-color: #ffffff;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+            gap: 20px;
+            height: 90px;
+            z-index: 10;
+        }
+        button {
+            padding: 15px 30px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            color: white;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            touch-action: auto; /* Izinkan klik normal */
+        }
+        button:active {
+            transform: scale(0.95);
+        }
+        #checkBtn { background-color: #28a745; }
+        #solutionBtn { background-color: #17a2b8; }
+        #resetBtn { background-color: #ffc107; color: #333; }
+        
+        #feedback {
+            font-size: 1.8rem;
+            font-weight: bold;
+            margin-left: 20px;
+            min-width: 250px;
+        }
+
+        /* Indikator Benar/Salah */
+        .correct { border-color: #28a745; background-color: #d4edda; }
+        .incorrect { border-color: #dc3545; background-color: #f8d7da; }
+
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Bermain Kosakata: Anggota Tubuh (Bahasa Yei)</h1>
+        <p class="subtitle">Sentuh dan geser gambar ke kotak kata Bahasa Yei yang tepat!</p>
+    </div>
+
+    <div class="game-area">
+        <div class="source-panel" id="source-container">
+            <div class="drag-item" data-id="kepala" id="item-kepala">👤 <span class="label">Kepala</span></div>
+            <div class="drag-item" data-id="mata" id="item-mata">👁️ <span class="label">Mata</span></div>
+            <div class="drag-item" data-id="hidung" id="item-hidung">👃 <span class="label">Hidung</span></div>
+            <div class="drag-item" data-id="telinga" id="item-telinga">👂 <span class="label">Telinga</span></div>
+            <div class="drag-item" data-id="mulut" id="item-mulut">👄 <span class="label">Mulut</span></div>
+            <div class="drag-item" data-id="tangan" id="item-tangan">🖐️ <span class="label">Tangan</span></div>
+            <div class="drag-item" data-id="perut" id="item-perut">🤰 <span class="label">Perut</span></div>
+            <div class="drag-item" data-id="kaki" id="item-kaki">🦶 <span class="label">Kaki</span></div>
+        </div>
+
+        <div class="target-panel" id="drop-zones">
+            </div>
+    </div>
+
+    <div class="controls">
+        <button id="checkBtn" onclick="checkAnswers()">✔️ Cek Jawaban</button>
+        <button id="solutionBtn" onclick="showSolutions()">💡 Solusi</button>
+        <button id="resetBtn" onclick="location.reload()">🔄 Ulangi</button>
+        <div id="feedback"></div>
+    </div>
+
+    <script>
+        const vocabulary = [
+            { id: "kepala", yei: "Keipil" },
+            { id: "mata", yei: "Cur Peyab Peyab" },
+            { id: "hidung", yei: "Gambal" },
+            { id: "telinga", yei: "Derko" },
+            { id: "mulut", yei: "Bejar" },
+            { id: "tangan", yei: "Tir" },
+            { id: "perut", yei: "Buri" },
+            { id: "kaki", yei: "Cherra" }
+        ];
+
+        const dropZonesContainer = document.getElementById('drop-zones');
+        const sourceContainer = document.getElementById('source-container');
+
+        // Render Kotak Drop secara Acak
+        [...vocabulary].sort(() => Math.random() - 0.5).forEach(item => {
+            const box = document.createElement('div');
+            box.className = 'drop-box';
+            box.dataset.match = item.id;
+
+            const label = document.createElement('div');
+            label.className = 'yei-word';
+            label.textContent = item.yei;
+
+            const dropArea = document.createElement('div');
+            dropArea.className = 'drop-area';
+
+            box.appendChild(label);
+            box.appendChild(dropArea);
+            dropZonesContainer.appendChild(box);
+        });
+
+        // ==========================================
+        // SISTEM DRAG & DROP CUSTOM UNTUK SMARTBOARD
+        // ==========================================
+        let draggedElement = null;
+        let cloneElement = null;
+
+        const items = document.querySelectorAll('.drag-item');
+
+        items.forEach(item => {
+            // Menggunakan pointerdown (merespons mouse, jari, dan stylus)
+            item.addEventListener('pointerdown', startDrag);
+        });
+
+        function startDrag(e) {
+            e.preventDefault();
+            draggedElement = this;
+
+            // Membuat visual bayangan (clone) yang mengikuti jari
+            const rect = draggedElement.getBoundingClientRect();
+            cloneElement = draggedElement.cloneNode(true);
+            cloneElement.classList.add('drag-item', 'dragging-clone');
+            
+            // Atur posisi awal persis di tempat asli
+            cloneElement.style.width = rect.width + 'px';
+            cloneElement.style.height = rect.height + 'px';
+            cloneElement.style.left = rect.left + 'px';
+            cloneElement.style.top = rect.top + 'px';
+
+            document.body.appendChild(cloneElement);
+            draggedElement.style.opacity = '0.2'; // Samarkan yang asli
+
+            document.addEventListener('pointermove', moveDrag);
+            document.addEventListener('pointerup', endDrag);
+        }
+
+        function moveDrag(e) {
+            if (!cloneElement) return;
+            // Pindahkan clone tepat di tengah jari/pointer
+            cloneElement.style.left = (e.clientX - cloneElement.offsetWidth / 2) + 'px';
+            cloneElement.style.top = (e.clientY - cloneElement.offsetHeight / 2) + 'px';
+
+            // Efek highlight jika berada di atas kotak (Opsional tapi bagus untuk visual)
+            document.querySelectorAll('.drop-box').forEach(box => box.classList.remove('highlight'));
+            const elementBawah = document.elementFromPoint(e.clientX, e.clientY);
+            if (elementBawah) {
+                const dropBox = elementBawah.closest('.drop-box');
+                if (dropBox) dropBox.classList.add('highlight');
+            }
+        }
+
+        function endDrag(e) {
+            document.removeEventListener('pointermove', moveDrag);
+            document.removeEventListener('pointerup', endDrag);
+
+            if (!cloneElement) return;
+
+            document.querySelectorAll('.drop-box').forEach(box => box.classList.remove('highlight'));
+
+            // Cek elemen apa yang ada tepat di bawah jari saat dilepas
+            const dropTarget = document.elementFromPoint(e.clientX, e.clientY);
+            
+            let dimasukkan = false;
+
+            if (dropTarget) {
+                const dropArea = dropTarget.closest('.drop-area');
+                const boxSumber = dropTarget.closest('#source-container');
+
+                if (dropArea) {
+                    // Jika dilepas di dalam kotak jawaban
+                    if (dropArea.children.length > 0) {
+                        // Jika sudah ada isinya, kembalikan isi sebelumnya ke tempat awal
+                        sourceContainer.appendChild(dropArea.children[0]);
+                    }
+                    dropArea.appendChild(draggedElement);
+                    dimasukkan = true;
+                } else if (boxSumber) {
+                    // Jika dikembalikan ke kotak awal kiri
+                    sourceContainer.appendChild(draggedElement);
+                    dimasukkan = true;
+                }
+            }
+
+            // Bersihkan clone
+            cloneElement.remove();
+            cloneElement = null;
+            draggedElement.style.opacity = '1';
+            draggedElement = null;
+        }
+
+        // ==========================================
+        // FUNGSI TOMBOL
+        // ==========================================
+        function checkAnswers() {
+            let score = 0;
+            document.querySelectorAll('.drop-box').forEach(box => {
+                const matchId = box.dataset.match;
+                const item = box.querySelector('.drag-item');
+                box.classList.remove('correct', 'incorrect');
+
+                if (item) {
+                    if (item.dataset.id === matchId) {
+                        box.classList.add('correct');
+                        score++;
+                    } else {
+                        box.classList.add('incorrect');
+                    }
+                }
+            });
+
+            const feedback = document.getElementById('feedback');
+            if (score === vocabulary.length) {
+                feedback.style.color = "#28a745";
+                feedback.textContent = `Hebat! Skor: ${score}/${vocabulary.length}`;
+            } else {
+                feedback.style.color = "#dc3545";
+                feedback.textContent = `Skor: ${score}/${vocabulary.length}. Perbaiki yang merah!`;
+            }
+        }
+
+        function showSolutions() {
+            document.querySelectorAll('.drop-box').forEach(box => {
+                const matchId = box.dataset.match;
+                const correctItem = document.getElementById(`item-${matchId}`);
+                if(correctItem) {
+                    box.querySelector('.drop-area').appendChild(correctItem);
+                }
+                box.classList.remove('incorrect');
+                box.classList.add('correct');
+            });
+            const feedback = document.getElementById('feedback');
+            feedback.style.color = "#17a2b8";
+            feedback.textContent = "Solusi Otomatis!";
+        }
+    </script>
+</body>
+</html>
